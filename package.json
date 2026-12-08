@@ -1,0 +1,9 @@
+{
+  "name": "fultos-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-only Android companion app for FultosAgent",
+  "scripts": {
+    "update-readme": "node scripts/update-readme.mjs"
+  }
+}

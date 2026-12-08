@@ -1,0 +1,110 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without leading v (defaults to package.json)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Resolve version
+        id: ver
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            VERSION="$TAG_VER"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="$PKG_VER"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk_name=FultosAgent-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Prepare signing keystore
+        id: sign
+        run: |
+          if [[ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > /tmp/release.jks
+            echo "keystore_path=/tmp/release.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "keystore_path=${{ github.workspace }}/keystore/fultos-sideload.jks" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Assemble release APK
+        env:
+          KEYSTORE_PATH: ${{ steps.sign.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD || 'fultos-sideload' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'fultos-sideload' }}
+        run: ./gradlew :app:assembleRelease
+
+      - name: Rename APK and compute metadata
+        id: meta
+        run: |
+          mkdir -p dist
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          APK_OUT="dist/${{ steps.ver.outputs.apk_name }}"
+          cp "$APK_SRC" "$APK_OUT"
+          SHA=$(sha256sum "$APK_OUT" | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s "$APK_OUT")
+          SIZE_MB=$(awk "BEGIN {printf \"%.2f MB\", $SIZE_BYTES/1048576}")
+          DATE=$(date -u +%Y-%m-%d)
+          echo "apk_path=$APK_OUT" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Fultos v${{ steps.ver.outputs.version }}
+          files: ${{ steps.meta.outputs.apk_path }}
+          generate_release_notes: true
+
+      - name: Update README download table
+        run: |
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/${{ steps.ver.outputs.apk_name }}"
+          node scripts/update-readme.mjs \
+            --version "${{ steps.ver.outputs.version }}" \
+            --date "${{ steps.meta.outputs.date }}" \
+            --size "${{ steps.meta.outputs.size }}" \
+            --sha256 "${{ steps.meta.outputs.sha256 }}" \
+            --url "$RELEASE_URL" \
+            --notes "Release v${{ steps.ver.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git diff --cached --quiet || git commit -m "docs: update README download table for v${{ steps.ver.outputs.version }}"
+          git push origin HEAD:main || true
