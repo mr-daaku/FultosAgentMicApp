@@ -1,0 +1,6 @@
+{
+  "name": "Fultos",
+  "description": "Local-only Android companion app for FultosAgent over LAN Wi-Fi/hotspot with live PC screen view and voice control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fultos_bg_deep">#FF240A12</color>
+    <color name="fultos_surface">#FF4A1020</color>
+    <color name="fultos_primary">#FFA83D5A</color>
+    <color name="fultos_accent_light">#FFD98A9B</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>
