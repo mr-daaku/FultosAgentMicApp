@@ -6,7 +6,7 @@ import com.example.link.ConnectionEvent
 enum class VoiceMode(val wireValue: String, val label: String) {
     HOLD("hold", "Hold to talk"),
     TOGGLE("toggle", "Tap to toggle"),
-    AUTO("auto", "Auto (coming soon)"),
+    AUTO("auto", "Auto (VAD)"),
 }
 
 enum class VoiceLanguage(val wireValue: String, val label: String) {

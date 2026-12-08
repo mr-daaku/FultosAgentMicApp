@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.fultos.kxmpzq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 100
-    versionName = "0.1.0"
+    versionCode = 200
+    versionName = "0.2.0"
     buildConfigField("String", "BUILD_DATE", "\"2026-12-08\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

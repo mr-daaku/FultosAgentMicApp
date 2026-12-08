@@ -54,6 +54,7 @@ import com.example.ui.theme.FultosTokens
 
 enum class MicUiState(val label: String) {
     IDLE("Hold to talk"),
+    AUTO_STANDBY("Auto VAD — speak anytime"),
     RECORDING("Listening…"),
     SENDING("Sending…"),
     TRANSCRIBING("Transcribing…"),
@@ -80,11 +81,7 @@ fun ConnectedTopHud(
             .statusBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -154,12 +151,9 @@ fun ConnectedBottomDock(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 2-line transcript + reply strip
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -186,22 +180,10 @@ fun ConnectedBottomDock(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-
         Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Spacer(modifier = Modifier.width(68.dp))
-            MicControlButton(
-                micState = micState,
-                level = micLevel,
-                voiceMode = voiceMode,
-                onPressStart = onMicPressStart,
-                onPressEnd = onMicPressEnd,
-                onToggleTap = onMicToggleTap,
-            )
+            MicControlButton(micState, micLevel, voiceMode, onMicPressStart, onMicPressEnd, onMicToggleTap)
             Spacer(modifier = Modifier.width(18.dp))
             IconButton(
                 onClick = onStopTask,
@@ -212,14 +194,10 @@ fun ConnectedBottomDock(
                     .border(1.dp, FultosTokens.Border, CircleShape)
                     .testTag("stop_task_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Stop,
-                    contentDescription = "Stop agent task",
-                    tint = FultosTokens.StatusError,
-                )
+                Icon(Icons.Filled.Stop, contentDescription = "Stop agent task", tint = FultosTokens.StatusError)
             }
         }
-        if (micState == MicUiState.RECORDING) {
+        if (micState == MicUiState.RECORDING || micState == MicUiState.AUTO_STANDBY) {
             Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
@@ -231,7 +209,7 @@ fun ConnectedBottomDock(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(micLevel.coerceIn(0.08f, 1f))
+                        .fillMaxWidth(micLevel.coerceIn(0.06f, 1f))
                         .height(6.dp)
                         .clip(CircleShape)
                         .background(Brush.horizontalGradient(listOf(FultosTokens.Primary, FultosTokens.StatusOk)))
@@ -239,11 +217,13 @@ fun ConnectedBottomDock(
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = if (micState == MicUiState.IDLE && voiceMode == VoiceMode.TOGGLE) "Tap to talk" else micState.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = FultosTokens.TextMuted,
-        )
+        val modeHint = when {
+            micState != MicUiState.IDLE -> micState.label
+            voiceMode == VoiceMode.AUTO -> "Tap for Auto (VAD)"
+            voiceMode == VoiceMode.TOGGLE -> "Tap to talk"
+            else -> micState.label
+        }
+        Text(text = modeHint, style = MaterialTheme.typography.labelSmall, color = FultosTokens.TextMuted)
     }
 }
 
@@ -257,28 +237,32 @@ private fun MicControlButton(
     onToggleTap: () -> Unit,
 ) {
     val isRecording = micState == MicUiState.RECORDING
+    val isStandby = micState == MicUiState.AUTO_STANDBY
     val isPreview = LocalInspectionMode.current
 
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(84.dp)) {
-        if (isRecording) {
-            val pulse = if (isPreview) 1.14f else {
+        if (isRecording || isStandby) {
+            val pulse = if (isPreview) 1.12f else {
                 val pulseTransition = rememberInfiniteTransition(label = "mic_pulse")
                 val animated by pulseTransition.animateFloat(
                     initialValue = 1f,
-                    targetValue = 1.22f,
-                    animationSpec = infiniteRepeatable(tween(550), RepeatMode.Reverse),
+                    targetValue = if (isRecording) 1.22f else 1.10f,
+                    animationSpec = infiniteRepeatable(tween(if (isRecording) 550 else 1100), RepeatMode.Reverse),
                     label = "mic_pulse_val",
                 )
                 animated
             }
-            val ringScale = pulse + level * 0.25f
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .scale(ringScale)
+                    .scale(pulse + if (isRecording) level * 0.25f else 0f)
                     .clip(CircleShape)
-                    .background(FultosTokens.Primary.copy(alpha = 0.34f))
-                    .border(1.5.dp, FultosTokens.AccentLight.copy(alpha = 0.7f), CircleShape)
+                    .background(FultosTokens.Primary.copy(alpha = if (isRecording) 0.34f else 0.16f))
+                    .border(
+                        1.5.dp,
+                        if (isRecording) FultosTokens.AccentLight.copy(alpha = 0.7f) else FultosTokens.StatusOk.copy(alpha = 0.5f),
+                        CircleShape,
+                    )
             )
         }
         Box(
@@ -303,20 +287,13 @@ private fun MicControlButton(
                             }
                         },
                         onTap = {
-                            if (voiceMode == VoiceMode.TOGGLE) {
-                                onToggleTap()
-                            }
+                            if (voiceMode == VoiceMode.TOGGLE || voiceMode == VoiceMode.AUTO) onToggleTap()
                         },
                     )
                 }
                 .testTag("mic_button"),
         ) {
-            Icon(
-                imageVector = Icons.Filled.Mic,
-                contentDescription = "Microphone",
-                tint = FultosTokens.TextPrimary,
-                modifier = Modifier.size(30.dp),
-            )
+            Icon(Icons.Filled.Mic, contentDescription = "Microphone", tint = FultosTokens.TextPrimary, modifier = Modifier.size(30.dp))
         }
     }
 }

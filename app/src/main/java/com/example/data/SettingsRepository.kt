@@ -27,7 +27,7 @@ class SettingsRepository(private val context: Context) {
             port = prefs[KEY_PORT] ?: 8766,
             pairingKey = prefs[KEY_PAIRING_KEY].orEmpty(),
             devId = prefs[KEY_DEV_ID].orEmpty(),
-            voiceMode = VoiceMode.entries.firstOrNull { it.name == modeName && it != VoiceMode.AUTO } ?: VoiceMode.HOLD,
+            voiceMode = VoiceMode.entries.firstOrNull { it.name == modeName } ?: VoiceMode.HOLD,
             voiceLanguage = VoiceLanguage.entries.firstOrNull { it.name == langName } ?: VoiceLanguage.AUTO,
             screenQuality = ScreenQuality.entries.firstOrNull { it.value == qualityVal } ?: ScreenQuality.MEDIUM,
             screenFps = prefs[KEY_SCREEN_FPS] ?: 8,
@@ -68,9 +68,8 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun saveVoice(mode: VoiceMode, lang: VoiceLanguage) {
-        val safeMode = if (mode == VoiceMode.AUTO) VoiceMode.HOLD else mode
         context.fultosDataStore.edit { prefs ->
-            prefs[KEY_VOICE_MODE] = safeMode.name
+            prefs[KEY_VOICE_MODE] = mode.name
             prefs[KEY_VOICE_LANG] = lang.name
         }
     }

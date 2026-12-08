@@ -2,7 +2,6 @@ package com.example
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -12,6 +11,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.example.data.FultosSettings
+import com.example.data.VoiceMode
 import com.example.link.AgentStatus
 import com.example.link.LinkConnectionPhase
 import com.example.link.LinkErrorMapper
@@ -119,7 +119,8 @@ class FultosUiRobolectricTest {
     }
 
     @Test
-    fun `settings auto formats key disables auto mode and shows BAD_KEY error`() {
+    fun `settings auto formats key enables auto VAD mode and shows BAD_KEY error`() {
+        var selectedVoiceMode: VoiceMode? = null
         composeRule.setContent {
             FultosTheme {
                 SettingsScreen(
@@ -133,7 +134,7 @@ class FultosUiRobolectricTest {
                     onConnect = { _, _, _ -> },
                     onDisconnect = {},
                     onForgetKey = {},
-                    onSaveVoice = { _, _ -> },
+                    onSaveVoice = { mode, _ -> selectedVoiceMode = mode },
                     onSaveScreen = { _, _, _, _, _ -> },
                     onToggleMicTest = {},
                 )
@@ -144,7 +145,8 @@ class FultosUiRobolectricTest {
         composeRule.onNodeWithTag("settings_key_input").performTextInput("k7qm92xd4t8z")
         composeRule.onNodeWithTag("settings_lazy_list").performScrollToNode(hasTestTag("settings_voice_card"))
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("voice_mode_auto").assertIsNotEnabled()
+        composeRule.onNodeWithTag("voice_mode_auto").performClick()
+        assertTrue(selectedVoiceMode == VoiceMode.AUTO)
         composeRule.onNodeWithTag("settings_lazy_list").performScrollToNode(hasTestTag("settings_about_card"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_about_card").assertIsDisplayed()

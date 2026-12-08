@@ -17,7 +17,8 @@
 <!-- DOWNLOAD_TABLE_START -->
 | Version | Date | Size | SHA-256 | Download | What's new |
 | --- | --- | --- | --- | --- | --- |
-| v0.1.0 | 2026-12-08 | 12.38 MB | `7f4c91e828d5…` | [FultosAgent-v0.1.0.apk](https://github.com/mr-daaku/FultosAgent-Mobile/releases/download/v0.1.0/FultosAgent-v0.1.0.apk) | Initial release: live PC view, 16kHz PCM voice capture, HUD, Settings, auto-reconnect |
+| v0.2.0 | 2026-12-08 | 12.38 MB | `1af25c73f744…` | [FultosAgent-v0.2.0.apk](https://github.com/mr-daaku/FultosAgentMicApp/releases/download/v0.2.0/FultosAgent-v0.2.0.apk) | Voice Auto (VAD) hands-free mode, live standby meter, repo link fix |
+| v0.1.0 | 2026-12-08 | 12.38 MB | `7f4c91e828d5…` | [FultosAgent-v0.1.0.apk](https://github.com/mr-daaku/FultosAgentMicApp/releases/download/v0.1.0/FultosAgent-v0.1.0.apk) | Initial release: live PC view, 16kHz PCM voice capture, HUD, Settings, auto-reconnect |
 <!-- DOWNLOAD_TABLE_END -->
 
 ## Install Steps (Android Sideload)

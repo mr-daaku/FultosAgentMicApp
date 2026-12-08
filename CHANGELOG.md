@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 (2026-12-08)
+- Added **Auto (VAD)** hands-free voice mode: continuous 16 kHz monitoring with pre-roll buffer, automatic speech-onset `audio.start(mode="auto")`, trailing-silence `audio.stop(reason="vad")`, and Auto-standby live level indicator.
+- Updated repository download links to `mr-daaku/FultosAgentMicApp`.
+
 ## v0.1.0 (2026-12-08)
 - Initial release of Fultos Android companion for FultosAgent.
 - Implemented Fultos Link Protocol v1 (`ws://<PC_IP>:<PORT>/link`) with Crockford key normalization (`XXXX-XXXX-XXXX`) and HMAC-SHA256 challenge-response authentication.

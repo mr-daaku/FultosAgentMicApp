@@ -60,11 +60,10 @@ fun VoiceSection(
         Spacer(modifier = Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             VoiceMode.entries.forEach { mode ->
-                val isAuto = mode == VoiceMode.AUTO
                 OptionPillChip(
                     label = mode.label,
                     selected = settings.voiceMode == mode,
-                    enabled = !isAuto,
+                    enabled = true,
                     onClick = { onSelectMode(mode) },
                     testTag = "voice_mode_${mode.wireValue}",
                 )
