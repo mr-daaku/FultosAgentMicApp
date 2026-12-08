@@ -69,12 +69,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'fultos-sideload' }}
         run: ./gradlew :app:assembleRelease
 
-      - name: Rename APK and compute metadata
+      - name: Copy APK into apk/ and compute metadata
         id: meta
         run: |
-          mkdir -p dist
+          mkdir -p apk
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          APK_OUT="dist/${{ steps.ver.outputs.apk_name }}"
+          APK_OUT="apk/${{ steps.ver.outputs.apk_name }}"
           cp "$APK_SRC" "$APK_OUT"
           SHA=$(sha256sum "$APK_OUT" | awk '{print $1}')
           SIZE_BYTES=$(stat -c%s "$APK_OUT")
@@ -85,7 +85,8 @@ jobs:
           echo "size=$SIZE_MB" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
@@ -93,18 +94,18 @@ jobs:
           files: ${{ steps.meta.outputs.apk_path }}
           generate_release_notes: true
 
-      - name: Update README download table
+      - name: Update README download table and commit APK
         run: |
-          RELEASE_URL="https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/${{ steps.ver.outputs.apk_name }}"
+          RAW_URL="https://github.com/${{ github.repository }}/raw/main/${{ steps.meta.outputs.apk_path }}"
           node scripts/update-readme.mjs \
             --version "${{ steps.ver.outputs.version }}" \
             --date "${{ steps.meta.outputs.date }}" \
             --size "${{ steps.meta.outputs.size }}" \
             --sha256 "${{ steps.meta.outputs.sha256 }}" \
-            --url "$RELEASE_URL" \
+            --url "$RAW_URL" \
             --notes "Release v${{ steps.ver.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add README.md
-          git diff --cached --quiet || git commit -m "docs: update README download table for v${{ steps.ver.outputs.version }}"
+          git add "${{ steps.meta.outputs.apk_path }}" README.md
+          git diff --cached --quiet || git commit -m "chore: add ${{ steps.ver.outputs.apk_name }} and update README"
           git push origin HEAD:main || true

@@ -3,7 +3,7 @@
 **Fultos** is a local-only Android companion app for your PC agent (**FultosAgent**). It connects directly over your local Wi-Fi or phone hotspot to your PC (`ws://<PC_IP>:<PORT>/link`) — no cloud, no accounts, no analytics, and no internet access beyond the local LAN socket.
 
 - **Live PC Screen View**: Full-bleed canvas with fit-to-width, 1x–4x pinch-zoom, pan, double-tap reset, and fullscreen keep-awake mode.
-- **Voice Control**: Hold-to-Talk (or Tap-to-Toggle) streams 16 kHz mono s16le PCM in 100 ms chunks to FultosAgent, showing live level metering, agent status/steps, transcript history, and the plan checklist.
+- **Voice Control**: Hold-to-Talk, Tap-to-Toggle, and **Auto (VAD)** hands-free voice mode streaming 16 kHz mono s16le PCM in 100 ms chunks to FultosAgent, showing live level metering, agent status/steps, transcript history, and the plan checklist.
 - **Protocol**: Implements [Fultos Link Protocol v1](docs/PROTOCOL.md) with `XXXX-XXXX-XXXX` Crockford pairing keys and HMAC-SHA256 handshake authentication.
 
 ## Screenshots
@@ -14,19 +14,20 @@
 
 ## Download
 
+Direct APK files are stored right in the [`apk/`](apk/) folder of this repository so you can download them directly without needing a separate Release page:
+
 <!-- DOWNLOAD_TABLE_START -->
 | Version | Date | Size | SHA-256 | Download | What's new |
 | --- | --- | --- | --- | --- | --- |
-| v0.2.0 | 2026-12-08 | 12.38 MB | `1af25c73f744…` | [FultosAgent-v0.2.0.apk](https://github.com/mr-daaku/FultosAgentMicApp/releases/download/v0.2.0/FultosAgent-v0.2.0.apk) | Voice Auto (VAD) hands-free mode, live standby meter, repo link fix |
-| v0.1.0 | 2026-12-08 | 12.38 MB | `7f4c91e828d5…` | [FultosAgent-v0.1.0.apk](https://github.com/mr-daaku/FultosAgentMicApp/releases/download/v0.1.0/FultosAgent-v0.1.0.apk) | Initial release: live PC view, 16kHz PCM voice capture, HUD, Settings, auto-reconnect |
+| v0.2.0 | 2026-12-08 | 12.38 MB | `1af25c73f744…` | [FultosAgent-v0.2.0.apk](https://github.com/mr-daaku/FultosAgentMicApp/raw/main/apk/FultosAgent-v0.2.0.apk) | Voice Auto (VAD) hands-free mode, live standby meter, direct `apk/` repo download |
 <!-- DOWNLOAD_TABLE_END -->
 
 ## Install Steps (Android Sideload)
 
-1. Download `FultosAgent-v<version>.apk` from the table above on your phone.
+1. Open the [`apk/`](apk/) folder above or tap the download link in the table (`FultosAgent-v0.2.0.apk`) on your phone.
 2. When prompted, allow **Install unknown apps** for your browser or file manager.
 3. If Google Play Protect shows a warning, tap **More details -> Install anyway** (expected for personal sideloaded APKs).
-4. All releases are signed with the same dedicated sideload key so future updates install directly over older versions.
+4. All versions are signed with the same dedicated sideload key (`keystore/fultos-sideload.jks`) so future updates install directly over older versions.
 
 ## Pairing Steps
 
