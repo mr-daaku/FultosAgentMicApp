@@ -57,4 +57,22 @@ object SettingsValidator {
         val num = raw.trim().toIntOrNull() ?: return null
         return if (isValidPort(num)) num else null
     }
+
+    /**
+     * Parses either "10.23.38.230" or "10.23.38.230:8766" (or ws://10.23.38.230:8766/link)
+     * into Pair(ip, optionalPort).
+     */
+    fun parseHostPortInput(raw: String): Pair<String, Int?> {
+        val cleaned = raw.trim()
+            .removePrefix("ws://")
+            .removePrefix("wss://")
+            .substringBefore("/")
+        val colonIdx = cleaned.lastIndexOf(':')
+        if (colonIdx > 0) {
+            val host = cleaned.substring(0, colonIdx).trim()
+            val port = parsePort(cleaned.substring(colonIdx + 1))
+            if (isValidIpv4(host) && port != null) return host to port
+        }
+        return cleaned to null
+    }
 }

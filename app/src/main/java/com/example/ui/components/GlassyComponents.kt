@@ -145,11 +145,13 @@ fun GlassyPillButton(
                 }
             }
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 12.dp)
             .let { if (testTag.isNotEmpty()) it.testTag(testTag) else it },
     ) {
         Text(
             text = text,
+            maxLines = 1,
+            softWrap = false,
             style = MaterialTheme.typography.labelLarge,
             color = if (enabled) FultosTokens.TextPrimary else FultosTokens.TextMuted,
         )

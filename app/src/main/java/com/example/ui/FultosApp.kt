@@ -54,6 +54,7 @@ fun FultosApp(viewModel: FultosViewModel) {
     val micLevel by viewModel.micLevel.collectAsStateWithLifecycle()
     val isMicTesting by viewModel.isMicTesting.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
+    val probeStatus by viewModel.probeStatus.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(FultosTab.HOME) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
@@ -166,6 +167,7 @@ fun FultosApp(viewModel: FultosViewModel) {
                     phase = phase,
                     monitors = monitors,
                     errorBanner = errorBanner,
+                    probeStatus = probeStatus,
                     isMicTesting = isMicTesting,
                     micTestLevel = micLevel,
                     contentPadding = resolvedPadding,
@@ -174,6 +176,8 @@ fun FultosApp(viewModel: FultosViewModel) {
                         currentTab = FultosTab.HOME
                     },
                     onDisconnect = { viewModel.disconnect() },
+                    onTestReachability = { ip, port -> viewModel.testLinkReachability(ip, port) },
+                    onScanLan = { onFound -> viewModel.scanLanForPc(onFound) },
                     onForgetKey = { viewModel.forgetSavedKey() },
                     onSaveVoice = { mode, lang -> viewModel.saveVoice(mode, lang) },
                     onSaveScreen = { q, fps, w, mon, bg -> viewModel.saveScreen(q, fps, w, mon, bg) },

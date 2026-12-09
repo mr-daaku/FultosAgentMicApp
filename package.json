@@ -1,6 +1,6 @@
 {
   "name": "fultos-mobile",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Local-only Android companion app for FultosAgent",
   "scripts": {

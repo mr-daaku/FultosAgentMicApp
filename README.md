@@ -19,6 +19,7 @@ Direct APK files are stored right in the [`apk/`](apk/) folder of this repositor
 <!-- DOWNLOAD_TABLE_START -->
 | Version | Date | Size | SHA-256 | Download | What's new |
 | --- | --- | --- | --- | --- | --- |
+| v0.2.1 | 2026-12-09 | 12.40 MB | `36eba077a1c4…` | [FultosAgent-v0.2.1.apk](https://github.com/mr-daaku/FultosAgentMicApp/raw/main/apk/FultosAgent-v0.2.1.apk) | PC Link-style Settings (Link/Voice/Screen/About tabs, IP:Port paste, Scan LAN, Test button) |
 | v0.2.0 | 2026-12-08 | 12.38 MB | `1af25c73f744…` | [FultosAgent-v0.2.0.apk](https://github.com/mr-daaku/FultosAgentMicApp/raw/main/apk/FultosAgent-v0.2.0.apk) | Voice Auto (VAD) hands-free mode, live standby meter, direct `apk/` repo download |
 <!-- DOWNLOAD_TABLE_END -->
 

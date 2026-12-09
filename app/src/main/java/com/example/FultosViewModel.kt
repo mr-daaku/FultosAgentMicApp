@@ -68,6 +68,9 @@ class FultosViewModel(app: Application) : AndroidViewModel(app) {
     private val _errorBanner = MutableStateFlow<String?>(null)
     val errorBanner: StateFlow<String?> = _errorBanner.asStateFlow()
 
+    private val _probeStatus = MutableStateFlow<com.example.link.LanProbeResult?>(null)
+    val probeStatus: StateFlow<com.example.link.LanProbeResult?> = _probeStatus.asStateFlow()
+
     private var activeUttId: String? = null
     private var autoArmed = false
     private var frameCountWindow = 0
@@ -79,9 +82,36 @@ class FultosViewModel(app: Application) : AndroidViewModel(app) {
         startFpsCounter()
     }
 
+    fun testLinkReachability(ip: String, port: Int) {
+        viewModelScope.launch {
+            _probeStatus.value = com.example.link.LanProbeResult(reachable = true, message = "Testing $ip:$port…")
+            _probeStatus.value = com.example.link.LanDiscoveryProbe.testTcpReachability(ip, port)
+        }
+    }
+
+    fun scanLanForPc(onFound: (String, Int) -> Unit) {
+        viewModelScope.launch {
+            _probeStatus.value = com.example.link.LanProbeResult(reachable = true, message = "LAN par PC scan ho raha hai…")
+            val found = com.example.link.LanDiscoveryProbe.discoverLanPc()
+            if (found != null) {
+                onFound(found.ip, found.port)
+                _probeStatus.value = com.example.link.LanProbeResult(
+                    reachable = true,
+                    message = "${found.name} mila (${found.ip}:${found.port}) — ab Pairing key daal kar Connect karo.",
+                )
+            } else {
+                _probeStatus.value = com.example.link.LanProbeResult(
+                    reachable = false,
+                    message = "Auto-scan par PC nahi mila — PC Link screen se IP:Port copy/type karo.",
+                )
+            }
+        }
+    }
+
     fun connectWith(ip: String, port: Int, rawKey: String) {
         viewModelScope.launch {
             _errorBanner.value = null
+            _probeStatus.value = null
             val devId = settings.value.devId.ifBlank { repo.ensureDevId() }
             repo.saveConnection(ip, port, rawKey)
             repo.appendConnectionEvent(ConnectionEvent(System.currentTimeMillis(), "Connecting $ip:$port"))

@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.1 (2026-12-09)
+- Updated Settings to match PC **Fultos Settings > Link** workflow: quick section pills (**Link · Voice · Screen · About**), live link status pill (`Waiting for PC`), `IP:Port` paste auto-split (`10.23.38.230:8766`), **Scan LAN** (`UDP 8767`) button, visible **Pairing key** toggle, and **Test** TCP reachability check with Windows hotspot hint.
+
 ## v0.2.0 (2026-12-08)
 - Added **Auto (VAD)** hands-free voice mode: continuous 16 kHz monitoring with pre-roll buffer, automatic speech-onset `audio.start(mode="auto")`, trailing-silence `audio.stop(reason="vad")`, and Auto-standby live level indicator.
 - Updated repository download links to `mr-daaku/FultosAgentMicApp`.

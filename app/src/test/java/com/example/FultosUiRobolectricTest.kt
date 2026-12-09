@@ -121,6 +121,8 @@ class FultosUiRobolectricTest {
     @Test
     fun `settings auto formats key enables auto VAD mode and shows BAD_KEY error`() {
         var selectedVoiceMode: VoiceMode? = null
+        var testedHost: String? = null
+        var testedPort: Int? = null
         composeRule.setContent {
             FultosTheme {
                 SettingsScreen(
@@ -133,6 +135,10 @@ class FultosUiRobolectricTest {
                     contentPadding = PaddingValues(0.dp),
                     onConnect = { _, _, _ -> },
                     onDisconnect = {},
+                    onTestReachability = { ip, port ->
+                        testedHost = ip
+                        testedPort = port
+                    },
                     onForgetKey = {},
                     onSaveVoice = { mode, _ -> selectedVoiceMode = mode },
                     onSaveScreen = { _, _, _, _, _ -> },
@@ -142,13 +148,30 @@ class FultosUiRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_tab_link").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_tab_voice").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_tab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_tab_about").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings_ip_input").performTextInput("10.23.38.230:9001")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("9001").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_test_button").performClick()
+        assertTrue(testedHost == "10.23.38.230" && testedPort == 9001)
+
         composeRule.onNodeWithTag("settings_key_input").performTextInput("k7qm92xd4t8z")
+        composeRule.onNodeWithTag("settings_tab_voice").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_lazy_list").performScrollToNode(hasTestTag("settings_voice_card"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("voice_mode_auto").performClick()
         assertTrue(selectedVoiceMode == VoiceMode.AUTO)
+
+        composeRule.onNodeWithTag("settings_tab_screen").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_lazy_list").performScrollToNode(hasTestTag("settings_about_card"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_about_card").assertIsDisplayed()
     }
 }
+
