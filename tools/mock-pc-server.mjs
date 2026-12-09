@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * FultosAgent Mock PC Server (FULTOS LINK PROTOCOL v1)
- * Usage: node tools/mock-pc-server.mjs --port 8766 --key K7QM92XD4T8Z
+ * Usage:
+ *   node tools/mock-pc-server.mjs --host 0.0.0.0 --port 8766 --key K7QM92XD4T8Z
+ *   Optional test modes: --drop-after-chunks 3 --error-on-stop NO_PROVIDER --disabled true
  */
 import crypto from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -12,17 +14,18 @@ const arg = (name, def) => {
   return idx >= 0 && args[idx + 1] ? args[idx + 1] : def;
 };
 
+const HOST = arg("host", "0.0.0.0");
 const PORT = Number(arg("port", "8766"));
 const PAIRING_KEY = normalizeKey(arg("key", "K7QM92XD4T8Z"));
 const DISABLED = arg("disabled", "false") === "true";
+const DROP_AFTER_CHUNKS = Number(arg("drop-after-chunks", "0"));
+const ERROR_ON_STOP = arg("error-on-stop", "");
 
 function normalizeKey(raw) {
   return raw.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
 }
 
 function makeSyntheticJpeg(width = 640, height = 360, frameSeq = 1) {
-  // Minimal valid JFIF header + SOF0 + SOS payload placeholder for synthetic fixture testing
-  // In real Node runs, clients only decode real JPEGs or replace with sharp/canvas fixture.
   const comment = Buffer.from(`FULTOS_FRAME_${frameSeq}_${width}x${height}`);
   return Buffer.concat([
     Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]),
@@ -35,7 +38,7 @@ function makeSyntheticJpeg(width = 640, height = 360, frameSeq = 1) {
 function buildScreenFrame(seq, width, height, jpegBuf) {
   const out = Buffer.allocUnsafe(10 + jpegBuf.length);
   out.writeUInt8(1, 0);
-  out.writeUInt8(1, 1); // full frame bit0
+  out.writeUInt8(1, 1);
   out.writeUInt32LE(seq >>> 0, 2);
   out.writeUInt16LE(width, 6);
   out.writeUInt16LE(height, 8);
@@ -43,12 +46,12 @@ function buildScreenFrame(seq, width, height, jpegBuf) {
   return out;
 }
 
-const wss = new WebSocketServer({ port: PORT, path: "/link" });
+const wss = new WebSocketServer({ host: HOST, port: PORT, path: "/link" });
 let activeDevId = null;
 let activeWs = null;
 const badAttempts = new Map();
 
-console.log(`Fultos mock PC server listening on ws://0.0.0.0:${PORT}/link (key=${PAIRING_KEY})`);
+console.log(`Fultos mock PC server listening on ws://${HOST}:${PORT}/link (key=${PAIRING_KEY})`);
 
 wss.on("connection", (ws, req) => {
   const remoteIp = req.socket.remoteAddress || "local";
@@ -58,6 +61,7 @@ wss.on("connection", (ws, req) => {
   let frameSeq = 0;
   let frameTimer = null;
   let audioChunks = 0;
+  let audioBytes = 0;
 
   const handshakeTimer = setTimeout(() => {
     if (!ready) ws.close(1000, "handshake timeout");
@@ -67,9 +71,22 @@ wss.on("connection", (ws, req) => {
     if (isBinary) {
       if (!ready) return ws.close(1008, "not ready");
       const buf = Buffer.from(data);
+      if (buf.length < 6) {
+        ws.send(JSON.stringify({ t: "error", code: "BAD_MEDIA", msg: "Frame too short." }));
+        return ws.close(1008, "BAD_MEDIA");
+      }
       const kind = buf.readUInt8(0);
       if (kind === 2) {
+        const pcmLen = buf.length - 6;
+        if (pcmLen === 0 || pcmLen % 2 !== 0 || pcmLen > 65536) {
+          ws.send(JSON.stringify({ t: "error", code: "BAD_MEDIA", msg: "Invalid PCM16 sample length." }));
+          return ws.close(1008, "BAD_MEDIA");
+        }
         audioChunks++;
+        audioBytes += pcmLen;
+        if (DROP_AFTER_CHUNKS > 0 && audioChunks >= DROP_AFTER_CHUNKS) {
+          ws.terminate();
+        }
       }
       return;
     }
@@ -112,9 +129,7 @@ wss.on("connection", (ws, req) => {
           ws.send(JSON.stringify({ t: "error", code: "BUSY", msg: "Another device connected" }));
           return ws.close(1000, "BUSY");
         }
-        if (activeWs && activeDevId === devId) {
-          activeWs.close(1000, "replaced");
-        }
+        if (activeWs && activeDevId === devId) activeWs.close(1000, "replaced");
         badAttempts.delete(remoteIp);
         ready = true;
         clearTimeout(handshakeTimer);
@@ -154,13 +169,17 @@ wss.on("connection", (ws, req) => {
         break;
       case "audio.start":
         audioChunks = 0;
+        audioBytes = 0;
         ws.send(JSON.stringify({ t: "status", state: "listening", task: "Voice command", step: "1/3", detail: "Listening..." }));
         break;
       case "audio.stop":
         if (msg.reason === "cancel") {
           ws.send(JSON.stringify({ t: "status", state: "idle", task: "Cancelled", step: "0/0", detail: "" }));
+        } else if (ERROR_ON_STOP) {
+          ws.send(JSON.stringify({ t: "error", code: ERROR_ON_STOP, msg: `Simulated ${ERROR_ON_STOP}` }));
+          ws.send(JSON.stringify({ t: "status", state: "idle", task: "Ready", step: "0/0", detail: "" }));
         } else {
-          ws.send(JSON.stringify({ t: "status", state: "transcribing", task: "Voice command", step: "2/3", detail: `Received ${audioChunks} chunks` }));
+          ws.send(JSON.stringify({ t: "status", state: "transcribing", task: "Voice command", step: "2/3", detail: `Received ${audioChunks} chunks (${audioBytes} bytes)` }));
           ws.send(JSON.stringify({ t: "transcript", utt: msg.utt, text: "Chrome kholo aur GitHub check karo", final: true, lang: "hi", source: "phone" }));
           ws.send(JSON.stringify({
             t: "plan",

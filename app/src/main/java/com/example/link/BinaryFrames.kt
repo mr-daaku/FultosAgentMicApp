@@ -46,6 +46,8 @@ object BinaryFrames {
     }
 
     fun encodeAudioChunk(seq: Long, pcmBytes: ByteArray, isLastChunk: Boolean): ByteArray {
+        require(pcmBytes.isNotEmpty()) { "Audio chunk cannot be empty" }
+        require(pcmBytes.size % 2 == 0) { "Audio chunk ${pcmBytes.size} must have even PCM16 byte length" }
         require(pcmBytes.size <= MAX_AUDIO_CHUNK_BYTES) {
             "Audio chunk ${pcmBytes.size} exceeds $MAX_AUDIO_CHUNK_BYTES limit"
         }

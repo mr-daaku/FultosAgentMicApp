@@ -10,18 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +34,6 @@ import com.example.link.AgentStatus
 import com.example.link.LinkConnectionPhase
 import com.example.link.PlanItem
 import com.example.link.TranscriptEntry
-import com.example.ui.components.GlassyCard
 import com.example.ui.components.GlassyPillButton
 import com.example.ui.components.StatusDot
 import com.example.ui.theme.FultosTokens
@@ -60,12 +52,16 @@ fun HomeScreen(
     micState: MicUiState,
     micLevel: Float,
     errorBanner: String?,
+    toastMessage: String? = null,
+    toastIsError: Boolean = true,
     fullscreen: Boolean,
     contentPadding: PaddingValues,
     onConnectSaved: () -> Unit,
     onDisconnect: () -> Unit,
+    onScanAndConnect: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onToggleFullscreen: () -> Unit,
+    onDismissToast: () -> Unit = {},
     onMicPressStart: () -> Unit,
     onMicPressEnd: () -> Unit,
     onMicToggleTap: () -> Unit,
@@ -83,14 +79,25 @@ fun HomeScreen(
     }
 
     if (phase == LinkConnectionPhase.DISCONNECTED || phase == LinkConnectionPhase.CONNECTING) {
-        DisconnectedHomeView(
-            phase = phase,
-            settings = settings,
-            errorBanner = errorBanner,
-            contentPadding = contentPadding,
-            onConnectSaved = onConnectSaved,
-            onOpenSettings = onOpenSettings,
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            DisconnectedHomeView(
+                phase = phase,
+                settings = settings,
+                errorBanner = errorBanner,
+                contentPadding = contentPadding,
+                onConnectSaved = onConnectSaved,
+                onScanAndConnect = onScanAndConnect,
+                onOpenSettings = onOpenSettings,
+            )
+            if (!toastMessage.isNullOrBlank()) {
+                FloatingStatusToast(
+                    message = toastMessage,
+                    isError = toastIsError,
+                    onDismiss = onDismissToast,
+                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                )
+            }
+        }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
             ScreenCanvas(
@@ -109,6 +116,15 @@ fun HomeScreen(
                 onToggleFullscreen = onToggleFullscreen,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
+
+            if (!toastMessage.isNullOrBlank()) {
+                FloatingStatusToast(
+                    message = toastMessage,
+                    isError = toastIsError,
+                    onDismiss = onDismissToast,
+                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp),
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -167,117 +183,5 @@ fun HomeScreen(
             onSendTextCommand = onSendTextCommand,
             onDismiss = { sheetOpen = false },
         )
-    }
-}
-
-@Composable
-private fun DisconnectedHomeView(
-    phase: LinkConnectionPhase,
-    settings: FultosSettings,
-    errorBanner: String?,
-    contentPadding: PaddingValues,
-    onConnectSaved: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(contentPadding)
-            .padding(horizontal = 24.dp),
-    ) {
-        GlassyCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .testTag("disconnected_hero_card"),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(
-                    color = if (phase == LinkConnectionPhase.CONNECTING) FultosTokens.StatusWarn else FultosTokens.TextMuted
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = if (phase == LinkConnectionPhase.CONNECTING) "Connecting…" else "Not connected",
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (settings.hasSavedEndpoint) {
-                Text(
-                    text = "Saved PC: ${settings.serverIp}:${settings.port}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = FultosTokens.AccentLight,
-                )
-            } else {
-                Text(
-                    text = "Koi PC saved nahi hai. Pehle connection details daalo.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = FultosTokens.TextMuted,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(FultosTokens.BgDeep.copy(alpha = 0.5f))
-                    .padding(12.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Wifi,
-                    contentDescription = "Wi-Fi hint",
-                    tint = FultosTokens.AccentLight,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Phone aur PC same Wi-Fi/hotspot par hone chahiye",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FultosTokens.TextMuted,
-                )
-            }
-
-            if (!errorBanner.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(FultosTokens.StatusError.copy(alpha = 0.14f))
-                        .border(1.dp, FultosTokens.StatusError.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                        .padding(12.dp)
-                        .testTag("home_error_banner"),
-                ) {
-                    Text(
-                        text = errorBanner,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = FultosTokens.TextPrimary,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            if (settings.hasSavedEndpoint) {
-                GlassyPillButton(
-                    text = if (phase == LinkConnectionPhase.CONNECTING) "Connecting…" else "Connect",
-                    onClick = onConnectSaved,
-                    enabled = phase != LinkConnectionPhase.CONNECTING,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "hero_connect_button",
-                )
-            } else {
-                GlassyPillButton(
-                    text = "Set up connection",
-                    onClick = onOpenSettings,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "hero_setup_button",
-                )
-            }
-        }
     }
 }

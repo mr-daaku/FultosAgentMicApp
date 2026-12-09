@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
- * Captures 16 kHz mono s16le PCM in 100 ms chunks (3200 bytes) with RMS level metering.
+ * Captures 16 kHz mono s16le PCM and emits thread-safe PCM slices with RMS level metering.
+ * Sample alignment to 3200-byte frames is enforced by [PcmFramer] in [VoiceUtteranceController].
  */
 class AudioCaptureEngine(private val scope: CoroutineScope) {
 
@@ -27,6 +28,7 @@ class AudioCaptureEngine(private val scope: CoroutineScope) {
     private val _isCapturing = MutableStateFlow(false)
     val isCapturing: StateFlow<Boolean> = _isCapturing.asStateFlow()
 
+    private val emitLock = Any()
     private var recordJob: Job? = null
     private var audioRecord: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
@@ -34,7 +36,7 @@ class AudioCaptureEngine(private val scope: CoroutineScope) {
 
     @SuppressLint("MissingPermission")
     fun start(
-        onChunk: (bytes: ByteArray, isLast: Boolean) -> Unit,
+        onPcmRead: (bytes: ByteArray) -> Unit,
         onMaxDurationReached: () -> Unit = {},
         onError: (String) -> Unit = {},
     ): Boolean {
@@ -75,27 +77,24 @@ class AudioCaptureEngine(private val scope: CoroutineScope) {
         recorder.startRecording()
 
         recordJob = scope.launch(Dispatchers.IO) {
-            val chunk = ByteArray(CHUNK_BYTES)
+            val readBuf = ByteArray(READ_STEP_BYTES)
             val startedAt = System.currentTimeMillis()
             try {
                 while (isActive && _isCapturing.value) {
-                    var offset = 0
-                    while (offset < CHUNK_BYTES && isActive && _isCapturing.value) {
-                        val read = recorder.read(chunk, offset, CHUNK_BYTES - offset)
-                        if (read <= 0) break
-                        offset += read
+                    val read = recorder.read(readBuf, 0, readBuf.size)
+                    if (read <= 0) break
+                    val slice = readBuf.copyOf(read)
+                    _level.value = computeNormalizedLevel(slice)
+                    val stillActive = synchronized(emitLock) {
+                        if (!_isCapturing.value) return@synchronized false
+                        onPcmRead(slice)
+                        true
                     }
-                    if (offset > 0) {
-                        val slice = if (offset == CHUNK_BYTES) chunk.copyOf() else chunk.copyOf(offset)
-                        _level.value = computeNormalizedLevel(slice)
-                        val elapsed = System.currentTimeMillis() - startedAt
-                        val timedOut = elapsed >= MAX_UTTERANCE_MS
-                        onChunk(slice, timedOut)
-                        if (timedOut) {
-                            _isCapturing.value = false
-                            onMaxDurationReached()
-                            break
-                        }
+                    if (!stillActive) break
+                    if (System.currentTimeMillis() - startedAt >= MAX_UTTERANCE_MS) {
+                        _isCapturing.value = false
+                        onMaxDurationReached()
+                        break
                     }
                 }
             } finally {
@@ -106,14 +105,15 @@ class AudioCaptureEngine(private val scope: CoroutineScope) {
         return true
     }
 
-    fun stop(sendFinalMarker: ((ByteArray) -> Unit)? = null) {
-        if (!_isCapturing.value) return
-        _isCapturing.value = false
+    fun stop() {
+        synchronized(emitLock) {
+            if (!_isCapturing.value) return
+            _isCapturing.value = false
+        }
         recordJob?.cancel()
         recordJob = null
         releaseHardware()
         _level.value = 0f
-        sendFinalMarker?.invoke(ByteArray(0))
     }
 
     private fun releaseHardware() {
@@ -133,6 +133,7 @@ class AudioCaptureEngine(private val scope: CoroutineScope) {
     companion object {
         const val SAMPLE_RATE = 16_000
         const val CHUNK_BYTES = 3200 // 100 ms * 16000 Hz * 2 bytes (mono s16le)
+        private const val READ_STEP_BYTES = 1600
         const val MAX_UTTERANCE_MS = 60_000L
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT

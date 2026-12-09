@@ -39,5 +39,11 @@ Transport: WebSocket `ws://<PC_IP>:<PORT>/link`, default PORT 8766, one controll
 
 5) Liveness: phone pings every 5 s; PC drops sessions silent for 20 s; phone auto-reconnects with backoff 1,2,4,8,15 s and re-runs the handshake.
 6) Optional later (v1.1, not required): UDP discovery on port 8767 ("FULTOS?" -> JSON {name,ip,port,ver}); AES-GCM payload encryption.
+
+7) Pairing QR / link
+ URI: fultos://pair?v=1&host=<ipv4>&port=<1-65535>&key=<XXXX-XXXX-XXXX>&name=<url-encoded PC name>[&alt=<ipv4>[,<ipv4>...]]
+ Example: fultos://pair?v=1&host=192.168.1.20&port=8766&key=K7QM-92XD-4T8Z&name=My%20PC&alt=10.23.38.230
+ Phone: accept only v=1; host/alt must be IPv4; port 1-65535; key must normalize to 12 Crockford-base32 chars; try host then each alt (2.5 s connect timeout each). The URI contains the secret key: never log it, never show it in the events list (log "Scanned PC <name>" only).
 =========== END OF PROTOCOL ===========
 ```
+

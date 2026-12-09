@@ -56,6 +56,7 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     onConnect: (ip: String, port: Int, key: String) -> Unit,
     onDisconnect: () -> Unit,
+    onScanAndConnect: () -> Unit = {},
     onTestReachability: (ip: String, port: Int) -> Unit = { _, _ -> },
     onScanLan: (onFound: (String, Int) -> Unit) -> Unit = {},
     onForgetKey: () -> Unit,
@@ -151,6 +152,7 @@ fun SettingsScreen(
                             onConnect(ipInput.trim(), port, keyInput)
                         },
                         onDisconnect = onDisconnect,
+                        onScanAndConnect = onScanAndConnect,
                         onTestReachability = {
                             val port = SettingsValidator.parsePort(portInput) ?: 8766
                             onTestReachability(ipInput.trim(), port)

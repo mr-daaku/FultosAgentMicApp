@@ -81,11 +81,20 @@ object LinkErrorMapper {
         "BUSY" -> "PC par koi aur device pehle se connected hai."
         "RATE_LIMITED" -> "Bahut zyada tries ho gaye — thodi der ruk kar try karo."
         "BAD_VERSION" -> "Protocol version mismatch — phone aur PC app update karo."
-        "STT_FAILED" -> "Voice samajh nahi aayi — dobara bolo ya mic test karo."
-        "NO_MIC" -> "PC/Audio input ready nahi hai."
-        "NO_PROVIDER" -> "PC par STT provider configured nahi hai."
+        "BAD_MEDIA" -> "BAD_MEDIA: Audio sample format galat tha — dobara bolo."
+        "STT_FAILED" -> "STT_FAILED: Voice samajh nahi aayi — dobara bolo ya mic test karo."
+        "NO_MIC" -> "NO_MIC: PC/Audio input ready nahi hai."
+        "NO_PROVIDER" -> "NO_PROVIDER: PC par speech-to-text provider set nahi hai."
+        "NO_SPEECH" -> "NO_SPEECH: Koi awaaz nahi suni — thoda paas se bolo."
+        "TIMEOUT" -> "TIMEOUT: PC par voice processing time out ho gayi — dobara bolo."
+        "AUDIO_BUSY" -> "AUDIO_BUSY: PC par pehle se ek audio stream chal rahi hai."
         "HANDSHAKE_TIMEOUT" -> "PC se handshake timeout ho gaya (10s). Network check karo."
-        "UNREACHABLE" -> "PC tak pahunch nahi paaye — same Wi-Fi/hotspot par ho? Firewall ya IP check karo."
-        else -> detail?.takeIf { it.isNotBlank() } ?: "Connection error ($code)"
+        "UNREACHABLE" -> "PC tak pahunch nahi paaye — same Wi-Fi/hotspot, firewall, ya PC par 'Allow LAN access' check karo."
+        else -> {
+            val cleanCode = code?.takeIf { it.isNotBlank() } ?: "ERROR"
+            val cleanDetail = detail?.takeIf { it.isNotBlank() }
+            if (cleanDetail != null) "$cleanCode: $cleanDetail" else "Connection error ($cleanCode)"
+        }
     }
 }
+

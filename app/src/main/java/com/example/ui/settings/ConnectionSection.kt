@@ -67,6 +67,7 @@ fun ConnectionSection(
     onKeyChange: (String) -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onScanAndConnect: () -> Unit,
     onTestReachability: () -> Unit,
     onScanLan: () -> Unit,
     onForgetKey: () -> Unit,
@@ -90,11 +91,7 @@ fun ConnectionSection(
     )
 
     GlassyCard(modifier = Modifier.fillMaxWidth().testTag("settings_connection_card")) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Text("Link", style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (dot, label) = when (phase) {
@@ -103,61 +100,45 @@ fun ConnectionSection(
                     LinkConnectionPhase.RECONNECTING -> FultosTokens.StatusWarn to "Reconnecting…"
                     LinkConnectionPhase.DISCONNECTED -> FultosTokens.TextMuted to "Waiting for PC"
                 }
-                StatusDot(color = dot)
-                Spacer(modifier = Modifier.width(6.dp))
+                StatusDot(color = dot); Spacer(modifier = Modifier.width(6.dp))
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = FultosTokens.TextMuted)
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-
+        Spacer(modifier = Modifier.height(10.dp))
         OutlinedTextField(
             value = ipInput,
             onValueChange = onIpPortInput,
             label = { Text("LAN address (IP or IP:Port, e.g. 10.23.38.230:8766)") },
             singleLine = true,
             isError = !ipValid,
-            supportingText = if (!ipValid) {
-                { Text("Valid IPv4 ya IP:Port daalo", color = FultosTokens.StatusError) }
-            } else null,
+            supportingText = if (!ipValid) { { Text("Valid IPv4 ya IP:Port daalo", color = FultosTokens.StatusError) } } else null,
             trailingIcon = {
                 Row {
-                    IconButton(
-                        onClick = { clipboard.getText()?.text?.let(onIpPortInput) },
-                        modifier = Modifier.size(48.dp).testTag("settings_paste_ip"),
-                    ) {
+                    IconButton(onClick = { clipboard.getText()?.text?.let(onIpPortInput) }, modifier = Modifier.size(48.dp).testTag("settings_paste_ip")) {
                         Icon(Icons.Filled.ContentPaste, contentDescription = "Paste IP", tint = FultosTokens.AccentLight)
                     }
-                    IconButton(
-                        onClick = onScanLan,
-                        modifier = Modifier.size(48.dp).testTag("settings_scan_lan"),
-                    ) {
+                    IconButton(onClick = onScanLan, modifier = Modifier.size(48.dp).testTag("settings_scan_lan")) {
                         Icon(Icons.Filled.Radar, contentDescription = "Scan LAN for PC", tint = FultosTokens.AccentLight)
                     }
                 }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            colors = fieldColors,
-            shape = RoundedCornerShape(14.dp),
+            colors = fieldColors, shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("settings_ip_input"),
         )
-        Spacer(modifier = Modifier.height(8.dp))
-
+        Spacer(modifier = Modifier.height(6.dp))
         OutlinedTextField(
             value = portInput,
             onValueChange = { onPortChange(it.filter(Char::isDigit).take(5)) },
             label = { Text("Port (default 8766)") },
             singleLine = true,
             isError = !portValid,
-            supportingText = if (!portValid) {
-                { Text("Port 1–65535 ke beech hona chahiye", color = FultosTokens.StatusError) }
-            } else null,
+            supportingText = if (!portValid) { { Text("Port 1–65535 ke beech hona chahiye", color = FultosTokens.StatusError) } } else null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            colors = fieldColors,
-            shape = RoundedCornerShape(14.dp),
+            colors = fieldColors, shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("settings_port_input"),
         )
-        Spacer(modifier = Modifier.height(8.dp))
-
+        Spacer(modifier = Modifier.height(6.dp))
         OutlinedTextField(
             value = keyInput,
             onValueChange = { raw -> onKeyChange(AuthCrypto.formatKeyForDisplay(raw)) },
@@ -165,34 +146,19 @@ fun ConnectionSection(
             singleLine = true,
             isError = !keyValid,
             textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            supportingText = if (!keyValid) {
-                { Text("PC Link screen se 12-char key copy karo", color = FultosTokens.StatusError) }
-            } else null,
+            supportingText = if (!keyValid) { { Text("PC Link screen se 12-char key copy karo", color = FultosTokens.StatusError) } } else null,
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 Row {
-                    IconButton(
-                        onClick = {
-                            clipboard.getText()?.text?.let { onKeyChange(AuthCrypto.formatKeyForDisplay(it)) }
-                        },
-                        modifier = Modifier.size(48.dp).testTag("settings_paste_key"),
-                    ) {
+                    IconButton(onClick = { clipboard.getText()?.text?.let { onKeyChange(AuthCrypto.formatKeyForDisplay(it)) } }, modifier = Modifier.size(48.dp).testTag("settings_paste_key")) {
                         Icon(Icons.Filled.ContentPaste, contentDescription = "Paste key", tint = FultosTokens.AccentLight)
                     }
-                    IconButton(
-                        onClick = { showKey = !showKey },
-                        modifier = Modifier.size(48.dp).testTag("settings_toggle_key_visibility"),
-                    ) {
-                        Icon(
-                            imageVector = if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (showKey) "Hide key" else "Show key",
-                            tint = FultosTokens.AccentLight,
-                        )
+                    IconButton(onClick = { showKey = !showKey }, modifier = Modifier.size(48.dp).testTag("settings_toggle_key_visibility")) {
+                        Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (showKey) "Hide key" else "Show key", tint = FultosTokens.AccentLight)
                     }
                 }
             },
-            colors = fieldColors,
-            shape = RoundedCornerShape(14.dp),
+            colors = fieldColors, shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("settings_key_input"),
         )
 
@@ -202,19 +168,14 @@ fun ConnectionSection(
             Spacer(modifier = Modifier.height(10.dp))
             val accent = if (isBannerOk) FultosTokens.StatusOk else FultosTokens.StatusError
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                    .padding(12.dp)
-                    .testTag("settings_error_banner"),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp)).padding(12.dp).testTag("settings_error_banner"),
             ) {
                 Text(bannerText, style = MaterialTheme.typography.bodyMedium, color = FultosTokens.TextPrimary)
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             val isActive = phase == LinkConnectionPhase.CONNECTED || phase == LinkConnectionPhase.RECONNECTING
             GlassyPillButton(
@@ -225,25 +186,22 @@ fun ConnectionSection(
                 },
                 onClick = if (isActive) onDisconnect else onConnect,
                 enabled = isActive || (canConnect && phase != LinkConnectionPhase.CONNECTING),
-                modifier = Modifier.weight(1.25f),
+                modifier = Modifier.weight(1f),
                 testTag = "settings_connect_button",
             )
             GlassyPillButton(
-                text = "Test",
-                onClick = onTestReachability,
+                text = "Scan & Connect",
+                onClick = onScanAndConnect,
                 primary = false,
-                enabled = canTest,
-                modifier = Modifier.weight(0.8f),
-                testTag = "settings_test_button",
+                enabled = phase != LinkConnectionPhase.CONNECTING,
+                modifier = Modifier.weight(1.15f),
+                testTag = "settings_scan_connect_button",
             )
-            GlassyPillButton(
-                text = "Forget",
-                onClick = onForgetKey,
-                primary = false,
-                enabled = keyInput.isNotBlank(),
-                modifier = Modifier.weight(0.95f),
-                testTag = "settings_forget_key_button",
-            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            GlassyPillButton(text = "Test", onClick = onTestReachability, primary = false, enabled = canTest, modifier = Modifier.weight(1f), testTag = "settings_test_button")
+            GlassyPillButton(text = "Forget Key", onClick = onForgetKey, primary = false, enabled = keyInput.isNotBlank(), modifier = Modifier.weight(1f), testTag = "settings_forget_key_button")
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -253,7 +211,7 @@ fun ConnectionSection(
         )
 
         if (events.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text("Recent Connection Events", style = MaterialTheme.typography.labelLarge, color = FultosTokens.AccentLight)
             Spacer(modifier = Modifier.height(6.dp))
             val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }

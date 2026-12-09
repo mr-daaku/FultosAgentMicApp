@@ -19,7 +19,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Lightweight RFC-6455 WebSocket mock server implementing Fultos Link Protocol v1 for JVM E2E tests.
  */
-class MockPcServer(private val expectedKey: String = "K7QM92XD4T8Z") : AutoCloseable {
+class MockPcServer(
+    private val expectedKey: String = "K7QM92XD4T8Z",
+    private val errorOnStopCode: String? = null,
+    private val dropAfterAudioChunks: Int = 0,
+    private val hangOnStop: Boolean = false,
+) : AutoCloseable {
     private val server = ServerSocket(0)
     val port: Int get() = server.localPort
 
@@ -52,10 +57,20 @@ class MockPcServer(private val expectedKey: String = "K7QM92XD4T8Z") : AutoClose
 
             while (running.get() && !sock.isClosed) {
                 val frame = readFrame(dis) ?: break
-                if (frame.opcode == 8) break // close
+                if (frame.opcode == 8) break
                 if (frame.opcode == 2) {
-                    if (frame.payload.isNotEmpty() && frame.payload[0].toInt() == 2) {
+                    if (frame.payload.size < 6 || (frame.payload[0].toInt() and 0xFF) == 2) {
+                        val pcmLen = frame.payload.size - 6
+                        if (pcmLen <= 0 || pcmLen % 2 != 0 || pcmLen > 65536) {
+                            sendText(out, """{"t":"error","code":"BAD_MEDIA","msg":"Invalid PCM16 sample length."}""")
+                            sendClose(out)
+                            break
+                        }
                         receivedAudioChunks.add(frame.payload)
+                        if (dropAfterAudioChunks > 0 && receivedAudioChunks.size >= dropAfterAudioChunks) {
+                            sock.close()
+                            break
+                        }
                     }
                     continue
                 }
@@ -72,10 +87,7 @@ class MockPcServer(private val expectedKey: String = "K7QM92XD4T8Z") : AutoClose
                         val expected = AuthCrypto.computeAuthMac(expectedKey, nonce, devId)
                         if (mac == expected) {
                             ready = true
-                            sendText(
-                                out,
-                                """{"t":"ready","session":"s-1","features":{"view":true,"audio":true,"stt":"local","pc_mic":false,"confirm":false},"monitors":[{"id":1,"w":1920,"h":1080,"primary":true}]}""",
-                            )
+                            sendText(out, """{"t":"ready","session":"s-1","features":{"view":true,"audio":true,"stt":"local","pc_mic":false,"confirm":false},"monitors":[{"id":1,"w":1920,"h":1080,"primary":true}]}""")
                             sendScreenFrame(out, seq = 1, w = 320, h = 180)
                             connectedLatch.countDown()
                         } else {
@@ -88,11 +100,18 @@ class MockPcServer(private val expectedKey: String = "K7QM92XD4T8Z") : AutoClose
                         val ts = Regex("\"ts\":(\\d+)").find(msg)?.groupValues?.get(1) ?: "0"
                         sendText(out, """{"t":"pong","ts":$ts}""")
                     }
-                    ready && msg.contains("\"t\":\"audio.stop\"") -> {
-                        sendText(out, """{"t":"transcript","utt":"u1","text":"Open browser","final":true,"lang":"en","source":"phone"}""")
-                        sendText(out, """{"t":"status","state":"working","task":"Opening browser","step":"2/4","detail":"Running"}""")
-                        sendText(out, """{"t":"plan","items":[{"id":1,"goal":"Listen","status":"done"},{"id":2,"goal":"Open browser","status":"doing"}]}""")
-                        sendText(out, """{"t":"reply","text":"Browser khol diya.","kind":"done"}""")
+                    ready && msg.contains("\"t\":\"audio.stop\"") -> when {
+                        hangOnStop -> sendText(out, """{"t":"status","state":"transcribing","task":"Voice","step":"1/2","detail":"Stuck"}""")
+                        errorOnStopCode != null -> {
+                            sendText(out, """{"t":"error","code":"$errorOnStopCode","msg":"Simulated $errorOnStopCode"}""")
+                            sendText(out, """{"t":"status","state":"idle","task":"Ready","step":"0/0","detail":""}""")
+                        }
+                        else -> {
+                            sendText(out, """{"t":"transcript","utt":"u1","text":"Open browser","final":true,"lang":"en","source":"phone"}""")
+                            sendText(out, """{"t":"status","state":"working","task":"Opening browser","step":"2/4","detail":"Running"}""")
+                            sendText(out, """{"t":"plan","items":[{"id":1,"goal":"Listen","status":"done"},{"id":2,"goal":"Open browser","status":"doing"}]}""")
+                            sendText(out, """{"t":"reply","text":"Browser khol diya.","kind":"done"}""")
+                        }
                     }
                     ready && msg.contains("\"action\":\"stop_task\"") -> {
                         sendText(out, """{"t":"status","state":"idle","task":"Stopped","step":"0/0","detail":""}""")

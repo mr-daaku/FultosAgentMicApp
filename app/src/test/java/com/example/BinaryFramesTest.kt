@@ -59,4 +59,15 @@ class BinaryFramesTest {
     fun `encodeAudioChunk enforces 64KB max limit`() {
         BinaryFrames.encodeAudioChunk(1L, ByteArray(BinaryFrames.MAX_AUDIO_CHUNK_BYTES + 1), false)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `encodeAudioChunk rejects empty payload`() {
+        BinaryFrames.encodeAudioChunk(1L, ByteArray(0), true)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `encodeAudioChunk rejects odd byte payload`() {
+        BinaryFrames.encodeAudioChunk(1L, ByteArray(101), false)
+    }
 }
+

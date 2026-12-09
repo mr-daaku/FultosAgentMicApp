@@ -30,15 +30,12 @@ data class LinkEndpointConfig(
     val pairingKey: String,
     val deviceName: String,
     val devId: String,
-    val appVersion: String = "0.1.0",
+    val appVersion: String = "0.3.0",
 )
 
 class FultosLinkClient(
     private val scope: CoroutineScope,
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build(),
+    private val baseClient: OkHttpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build(),
 ) {
     private val _phase = MutableStateFlow(LinkConnectionPhase.DISCONNECTED)
     val phase: StateFlow<LinkConnectionPhase> = _phase.asStateFlow()
@@ -50,6 +47,7 @@ class FultosLinkClient(
 
     private val backoff = ReconnectBackoff()
     private val audioSeq = AtomicLong(0L)
+    private val audioStreamActive = AtomicBoolean(false)
     private val manualDisconnect = AtomicBoolean(false)
     private var activeConfig: LinkEndpointConfig? = null
     private var activeSocket: WebSocket? = null
@@ -61,14 +59,14 @@ class FultosLinkClient(
     private var pingJob: Job? = null
     private var reconnectJob: Job? = null
 
-    fun connect(config: LinkEndpointConfig) {
+    fun connect(config: LinkEndpointConfig, connectTimeoutMs: Long = 6_000L, handshakeTimeoutMs: Long = HANDSHAKE_TIMEOUT_MS) {
         disconnectInternal(manual = false)
         activeConfig = config
         manualDisconnect.set(false)
         backoff.reset()
         wasEverReady = false
         _phase.value = LinkConnectionPhase.CONNECTING
-        openSocket(config)
+        openSocket(config, connectTimeoutMs, handshakeTimeoutMs)
     }
 
     fun disconnect() {
@@ -81,64 +79,62 @@ class FultosLinkClient(
 
     fun sendAudioStart(uttId: String, mode: String, lang: String): Boolean {
         audioSeq.set(0L)
-        return sendText(ProtocolJson.encodeAudioStart(OutAudioStart(utt = uttId, mode = mode, lang = lang)))
+        val ok = sendText(ProtocolJson.encodeAudioStart(OutAudioStart(utt = uttId, mode = mode, lang = lang)))
+        audioStreamActive.set(ok)
+        return ok
     }
 
     fun sendAudioChunk(pcmBytes: ByteArray, isLast: Boolean): Boolean {
         val ws = activeSocket ?: return false
-        if (!handshakeReady) return false
+        if (!handshakeReady || !audioStreamActive.get()) return false
+        if (pcmBytes.isEmpty() || pcmBytes.size % 2 != 0) return false
         val frame = BinaryFrames.encodeAudioChunk(audioSeq.incrementAndGet(), pcmBytes, isLast)
         return ws.send(frame.toByteString())
     }
 
-    fun sendAudioStop(uttId: String, reason: String): Boolean =
-        sendText(ProtocolJson.encodeAudioStop(OutAudioStop(utt = uttId, reason = reason)))
+    fun sendAudioStop(uttId: String, reason: String): Boolean {
+        audioStreamActive.set(false)
+        return sendText(ProtocolJson.encodeAudioStop(OutAudioStop(utt = uttId, reason = reason)))
+    }
 
     fun sendTextCommand(text: String, lang: String): Boolean =
         sendText(ProtocolJson.encodeText(OutTextCommand(text = text, lang = lang)))
 
-    fun sendControl(action: String): Boolean =
-        sendText(ProtocolJson.encodeControl(OutControl(action = action)))
+    fun sendControl(action: String): Boolean = sendText(ProtocolJson.encodeControl(OutControl(action = action)))
 
     private fun sendText(json: String): Boolean {
         val ws = activeSocket ?: return false
-        if (!handshakeReady) return false
-        return ws.send(json)
+        return if (handshakeReady) ws.send(json) else false
     }
 
-    private fun openSocket(config: LinkEndpointConfig) {
-        val url = "ws://${config.host.trim()}:${config.port}/link"
-        val request = Request.Builder().url(url).build()
+    private fun openSocket(config: LinkEndpointConfig, connectTimeoutMs: Long, handshakeTimeoutMs: Long) {
+        val client = baseClient.newBuilder().connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS).build()
+        val request = Request.Builder().url("ws://${config.host.trim()}:${config.port}/link").build()
         handshakeReady = false
 
-        val socket = httpClient.newWebSocket(request, object : WebSocketListener() {
+        val socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (activeSocket !== webSocket) return
-                startHandshakeTimer(webSocket)
-                val hello = ProtocolJson.encodeHello(
-                    OutHello(device = config.deviceName, dev_id = config.devId, app = config.appVersion)
-                )
-                webSocket.send(hello)
+                startHandshakeTimer(webSocket, handshakeTimeoutMs)
+                webSocket.send(ProtocolJson.encodeHello(OutHello(device = config.deviceName, dev_id = config.devId, app = config.appVersion)))
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                if (activeSocket !== webSocket) return
-                handleTextMessage(webSocket, config, text)
+                if (activeSocket === webSocket) handleTextMessage(webSocket, config, text)
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (activeSocket !== webSocket || !handshakeReady) return
-                BinaryFrames.decodeScreenFrame(bytes.toByteArray())?.let { latestFrames.trySend(it) }
+                if (activeSocket === webSocket && handshakeReady) {
+                    BinaryFrames.decodeScreenFrame(bytes.toByteArray())?.let { latestFrames.trySend(it) }
+                }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                if (activeSocket !== webSocket) return
-                webSocket.close(1000, reason)
+                if (activeSocket === webSocket) webSocket.close(1000, reason)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (activeSocket !== webSocket) return
-                handleDrop(unexpected = !manualDisconnect.get())
+                if (activeSocket === webSocket) handleDrop(unexpected = !manualDisconnect.get())
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -160,9 +156,7 @@ class FultosLinkClient(
                     val nonce = raw.nonce ?: return
                     serverName = raw.server ?: "FultosAgent"
                     serverVersion = raw.ver ?: ""
-                    val mac = runCatching {
-                        AuthCrypto.computeAuthMac(config.pairingKey, nonce, config.devId)
-                    }.getOrElse {
+                    val mac = runCatching { AuthCrypto.computeAuthMac(config.pairingKey, nonce, config.devId) }.getOrElse {
                         _events.tryEmit(LinkIncoming.ProtocolError("BAD_KEY", "Invalid key format", fatal = true))
                         manualDisconnect.set(true)
                         ws.close(1008, "BAD_KEY")
@@ -171,57 +165,24 @@ class FultosLinkClient(
                     ws.send(ProtocolJson.encodeAuth(OutAuth(mac = mac)))
                 }
                 "ready" -> {
-                    handshakeReady = true
-                    wasEverReady = true
-                    handshakeJob?.cancel()
-                    backoff.reset()
+                    handshakeReady = true; wasEverReady = true; handshakeJob?.cancel(); backoff.reset()
                     _phase.value = LinkConnectionPhase.CONNECTED
-                    _events.tryEmit(
-                        LinkIncoming.Ready(
-                            session = raw.session.orEmpty(),
-                            serverName = serverName,
-                            serverVersion = serverVersion,
-                            features = raw.features ?: LinkFeatures(),
-                            monitors = raw.monitors ?: emptyList(),
-                        )
-                    )
+                    _events.tryEmit(LinkIncoming.Ready(raw.session.orEmpty(), serverName, serverVersion, raw.features ?: LinkFeatures(), raw.monitors ?: emptyList()))
                     startPingLoop(ws)
                 }
                 "error" -> {
                     val code = raw.code ?: "ERROR"
-                    val fatalStop = code in NON_RETRYABLE_CODES
-                    if (fatalStop) manualDisconnect.set(true)
+                    if (code in NON_RETRYABLE_CODES) manualDisconnect.set(true)
                     _events.tryEmit(LinkIncoming.ProtocolError(code, raw.msg.orEmpty(), fatal = true))
                     ws.close(1000, code)
                 }
             }
             return
         }
-
         when (raw.t) {
-            "pong" -> {
-                val ts = raw.ts ?: return
-                val rtt = (System.currentTimeMillis() - ts).coerceAtLeast(0L)
-                _events.tryEmit(LinkIncoming.Pong(ts, rtt))
-            }
-            "status" -> _events.tryEmit(
-                LinkIncoming.Status(
-                    AgentStatus(
-                        state = raw.state ?: "idle",
-                        task = raw.task.orEmpty(),
-                        step = raw.step.orEmpty(),
-                        detail = raw.detail.orEmpty(),
-                    )
-                )
-            )
-            "transcript" -> _events.tryEmit(
-                LinkIncoming.Transcript(
-                    utt = raw.utt.orEmpty(),
-                    text = raw.text.orEmpty(),
-                    final = raw.final ?: true,
-                    lang = raw.lang.orEmpty(),
-                )
-            )
+            "pong" -> raw.ts?.let { _events.tryEmit(LinkIncoming.Pong(it, (System.currentTimeMillis() - it).coerceAtLeast(0L))) }
+            "status" -> _events.tryEmit(LinkIncoming.Status(AgentStatus(raw.state ?: "idle", raw.task.orEmpty(), raw.step.orEmpty(), raw.detail.orEmpty())))
+            "transcript" -> _events.tryEmit(LinkIncoming.Transcript(raw.utt.orEmpty(), raw.text.orEmpty(), raw.final ?: true, raw.lang.orEmpty()))
             "reply" -> _events.tryEmit(LinkIncoming.Reply(raw.text.orEmpty(), raw.kind ?: "info"))
             "plan" -> _events.tryEmit(LinkIncoming.Plan(raw.items ?: emptyList()))
             "monitors" -> _events.tryEmit(LinkIncoming.Monitors(ProtocolJson.decodeMonitors(text)))
@@ -229,10 +190,10 @@ class FultosLinkClient(
         }
     }
 
-    private fun startHandshakeTimer(ws: WebSocket) {
+    private fun startHandshakeTimer(ws: WebSocket, timeoutMs: Long) {
         handshakeJob?.cancel()
         handshakeJob = scope.launch(Dispatchers.IO) {
-            delay(HANDSHAKE_TIMEOUT_MS)
+            delay(timeoutMs)
             if (!handshakeReady && activeSocket === ws) {
                 _events.tryEmit(LinkIncoming.ProtocolError("HANDSHAKE_TIMEOUT", "Handshake timeout", fatal = true))
                 ws.close(1000, "Handshake timeout")
@@ -251,34 +212,26 @@ class FultosLinkClient(
     }
 
     private fun handleDrop(unexpected: Boolean) {
-        handshakeJob?.cancel()
-        pingJob?.cancel()
-        activeSocket = null
-        handshakeReady = false
+        handshakeJob?.cancel(); pingJob?.cancel()
+        activeSocket = null; handshakeReady = false; audioStreamActive.set(false)
         val cfg = activeConfig
         if (!unexpected || manualDisconnect.get() || cfg == null || !wasEverReady) {
-            _phase.value = LinkConnectionPhase.DISCONNECTED
-            return
+            _phase.value = LinkConnectionPhase.DISCONNECTED; return
         }
         _phase.value = LinkConnectionPhase.RECONNECTING
         val waitMs = backoff.nextDelayMs()
         reconnectJob?.cancel()
         reconnectJob = scope.launch(Dispatchers.IO) {
             delay(waitMs)
-            if (!manualDisconnect.get() && activeConfig == cfg) {
-                openSocket(cfg)
-            }
+            if (!manualDisconnect.get() && activeConfig == cfg) openSocket(cfg, 6_000L, HANDSHAKE_TIMEOUT_MS)
         }
     }
 
     private fun disconnectInternal(manual: Boolean) {
         manualDisconnect.set(manual)
-        handshakeJob?.cancel()
-        pingJob?.cancel()
-        reconnectJob?.cancel()
-        handshakeReady = false
-        activeSocket?.close(1000, "Client disconnect")
-        activeSocket = null
+        handshakeJob?.cancel(); pingJob?.cancel(); reconnectJob?.cancel()
+        handshakeReady = false; audioStreamActive.set(false)
+        activeSocket?.close(1000, "Client disconnect"); activeSocket = null
     }
 
     companion object {

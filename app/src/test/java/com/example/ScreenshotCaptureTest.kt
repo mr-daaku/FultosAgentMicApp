@@ -122,7 +122,8 @@ class ScreenshotCaptureTest {
             port = 8766,
             pairingKey = "K7QM-92XD-4T8Z",
             events = listOf(
-                ConnectionEvent(1765190000000L, "Connected (FultosAgent)"),
+                ConnectionEvent(1765190020000L, "sent 41 chunks, 131 200 bytes, last=3200"),
+                ConnectionEvent(1765190000000L, "Connected to My PC (192.168.1.42)"),
                 ConnectionEvent(1765189900000L, "BAD_KEY: Check PC status bar", isError = true),
             ),
         )
@@ -135,6 +136,22 @@ class ScreenshotCaptureTest {
             PlanItem(2, "Open Chrome window", "doing"),
         )
         val frame = syntheticPcFrame()
+
+        renderToPng("scanner_screen.png") {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                FultosTheme {
+                    com.example.ui.qr.QrScannerScreen(
+                        hasCameraPermission = true,
+                        isConnecting = false,
+                        scannerError = null,
+                        previewForceTorch = true,
+                        onRequestPermission = {},
+                        onUriScanned = {},
+                        onCancel = {},
+                    )
+                }
+            }
+        }
 
         renderToPng("home_disconnected.png") {
             PreviewShell(FultosTab.HOME) { pad ->
@@ -159,8 +176,26 @@ class ScreenshotCaptureTest {
                     frame = frame, latencyMs = 14L, actualFps = 8,
                     agentStatus = AgentStatus(state = "working", task = "Opening Chrome", step = "2/4"),
                     history = sampleHistory, plan = samplePlan,
-                    micState = MicUiState.IDLE, micLevel = 0f, errorBanner = null, fullscreen = false,
-                    contentPadding = pad,
+                    micState = MicUiState.IDLE, micLevel = 0f, errorBanner = null,
+                    toastMessage = "Connected to My PC", toastIsError = false,
+                    fullscreen = false, contentPadding = pad,
+                    onConnectSaved = {}, onDisconnect = {}, onOpenSettings = {}, onToggleFullscreen = {},
+                    onMicPressStart = {}, onMicPressEnd = {}, onMicToggleTap = {}, onStopTask = {}, onSendTextCommand = {},
+                )
+            }
+        }
+
+        renderToPng("home_connected_toast.png") {
+            PreviewShell(FultosTab.HOME) { pad ->
+                HomeScreen(
+                    phase = LinkConnectionPhase.CONNECTED,
+                    settings = saved,
+                    frame = frame, latencyMs = 14L, actualFps = 8,
+                    agentStatus = AgentStatus(state = "idle", task = "Ready", step = "0/0"),
+                    history = sampleHistory, plan = samplePlan,
+                    micState = MicUiState.IDLE, micLevel = 0f, errorBanner = null,
+                    toastMessage = LinkErrorMapper.friendlyMessage("NO_PROVIDER"), toastIsError = true,
+                    fullscreen = false, contentPadding = pad,
                     onConnectSaved = {}, onDisconnect = {}, onOpenSettings = {}, onToggleFullscreen = {},
                     onMicPressStart = {}, onMicPressEnd = {}, onMicToggleTap = {}, onStopTask = {}, onSendTextCommand = {},
                 )
@@ -207,7 +242,7 @@ class ScreenshotCaptureTest {
                     frame = null, latencyMs = 0L, actualFps = 0,
                     agentStatus = AgentStatus(), history = emptyList(), plan = emptyList(),
                     micState = MicUiState.IDLE, micLevel = 0f,
-                    errorBanner = LinkErrorMapper.friendlyMessage("BAD_KEY"),
+                    errorBanner = LinkErrorMapper.friendlyMessage("UNREACHABLE"),
                     fullscreen = false, contentPadding = pad,
                     onConnectSaved = {}, onDisconnect = {}, onOpenSettings = {}, onToggleFullscreen = {},
                     onMicPressStart = {}, onMicPressEnd = {}, onMicToggleTap = {}, onStopTask = {}, onSendTextCommand = {},
@@ -251,3 +286,4 @@ class ScreenshotCaptureTest {
         }
     }
 }
+

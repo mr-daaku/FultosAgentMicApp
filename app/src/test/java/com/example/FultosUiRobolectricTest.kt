@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w390dp-h844dp-xhdpi")
 class FultosUiRobolectricTest {
 
     @get:Rule
@@ -69,12 +69,13 @@ class FultosUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Not connected").assertIsDisplayed()
         composeRule.onNodeWithText("Phone aur PC same Wi-Fi/hotspot par hone chahiye").assertIsDisplayed()
+        composeRule.onNodeWithTag("hero_scan_connect_button").assertIsDisplayed()
         composeRule.onNodeWithTag("hero_setup_button").performClick()
         assertTrue(openedSettings)
     }
 
     @Test
-    fun `connected home displays HUD transcript sheet and reconnecting banner`() {
+    fun `connected home displays HUD transcript sheet error toast and reconnecting banner`() {
         composeRule.setContent {
             FultosTheme {
                 HomeScreen(
@@ -95,6 +96,8 @@ class FultosUiRobolectricTest {
                     micState = MicUiState.IDLE,
                     micLevel = 0.4f,
                     errorBanner = null,
+                    toastMessage = LinkErrorMapper.friendlyMessage("NO_PROVIDER"),
+                    toastIsError = true,
                     fullscreen = false,
                     contentPadding = PaddingValues(0.dp),
                     onConnectSaved = {},
@@ -110,6 +113,7 @@ class FultosUiRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_toast_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("reconnecting_banner").assertIsDisplayed()
         composeRule.onNodeWithText("Opening Chrome • 2/4").assertIsDisplayed()
         composeRule.onNodeWithTag("transcript_strip").performClick()
@@ -119,10 +123,38 @@ class FultosUiRobolectricTest {
     }
 
     @Test
+    fun `qr scanner displays viewfinder hint torch cancel and paste controls`() {
+        var cancelled = false
+        composeRule.setContent {
+            FultosTheme {
+                com.example.ui.qr.QrScannerScreen(
+                    hasCameraPermission = true,
+                    isConnecting = false,
+                    scannerError = "Ye Fultos pairing QR nahi hai.",
+                    previewForceTorch = true,
+                    onRequestPermission = {},
+                    onUriScanned = {},
+                    onCancel = { cancelled = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("qr_scanner_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_viewfinder").assertIsDisplayed()
+        composeRule.onNodeWithText("PC par Settings > Link > Show QR kholo").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_torch_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_paste_link_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_cancel_button").performClick()
+        assertTrue(cancelled)
+    }
+
+    @Test
     fun `settings auto formats key enables auto VAD mode and shows BAD_KEY error`() {
         var selectedVoiceMode: VoiceMode? = null
         var testedHost: String? = null
         var testedPort: Int? = null
+        var scanClicked = false
         composeRule.setContent {
             FultosTheme {
                 SettingsScreen(
@@ -135,6 +167,7 @@ class FultosUiRobolectricTest {
                     contentPadding = PaddingValues(0.dp),
                     onConnect = { _, _, _ -> },
                     onDisconnect = {},
+                    onScanAndConnect = { scanClicked = true },
                     onTestReachability = { ip, port ->
                         testedHost = ip
                         testedPort = port
@@ -148,6 +181,8 @@ class FultosUiRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_scan_connect_button").performClick()
+        assertTrue(scanClicked)
         composeRule.onNodeWithTag("settings_tab_link").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_tab_voice").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_tab_screen").assertIsDisplayed()
@@ -174,4 +209,5 @@ class FultosUiRobolectricTest {
         composeRule.onNodeWithTag("settings_about_card").assertIsDisplayed()
     }
 }
+
 

@@ -32,6 +32,7 @@ import com.example.ui.components.BurgundyGlowBackground
 import com.example.ui.components.FultosTab
 import com.example.ui.components.SlidingPillBottomNav
 import com.example.ui.home.HomeScreen
+import com.example.ui.qr.QrScannerScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.FultosTokens
 
@@ -54,15 +55,21 @@ fun FultosApp(viewModel: FultosViewModel) {
     val micLevel by viewModel.micLevel.collectAsStateWithLifecycle()
     val isMicTesting by viewModel.isMicTesting.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
+    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val toastIsError by viewModel.toastIsError.collectAsStateWithLifecycle()
     val probeStatus by viewModel.probeStatus.collectAsStateWithLifecycle()
+    val scannerError by viewModel.scannerError.collectAsStateWithLifecycle()
+    val isFallbackConnecting by viewModel.isFallbackConnecting.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(FultosTab.HOME) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var scannerOpen by rememberSaveable { mutableStateOf(false) }
     var pendingMicAction by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasCameraPermission by rememberSaveable {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
 
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             when (pendingMicAction) {
                 "record" -> viewModel.startMicRecording()
@@ -75,11 +82,21 @@ fun FultosApp(viewModel: FultosViewModel) {
         pendingMicAction = null
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCameraPermission = granted
+    }
+
+    fun openQrScanner() {
+        viewModel.clearScannerError()
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        hasCameraPermission = granted
+        scannerOpen = true
+        if (!granted) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
     fun withMicPermission(actionTag: String, block: () -> Unit) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            block()
-        } else {
+        if (granted) block() else {
             pendingMicAction = actionTag
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -89,7 +106,10 @@ fun FultosApp(viewModel: FultosViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> viewModel.onAppBackground()
-                Lifecycle.Event.ON_START -> viewModel.onAppForeground()
+                Lifecycle.Event.ON_START -> {
+                    hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    viewModel.onAppForeground()
+                }
                 else -> Unit
             }
         }
@@ -105,8 +125,29 @@ fun FultosApp(viewModel: FultosViewModel) {
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    BackHandler(enabled = fullscreen || currentTab == FultosTab.SETTINGS) {
-        if (fullscreen) fullscreen = false else currentTab = FultosTab.HOME
+    BackHandler(enabled = scannerOpen || fullscreen || currentTab == FultosTab.SETTINGS) {
+        when {
+            scannerOpen -> scannerOpen = false
+            fullscreen -> fullscreen = false
+            else -> currentTab = FultosTab.HOME
+        }
+    }
+
+    if (scannerOpen) {
+        QrScannerScreen(
+            hasCameraPermission = hasCameraPermission,
+            isConnecting = isFallbackConnecting,
+            scannerError = scannerError,
+            onRequestPermission = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+            onUriScanned = { raw ->
+                viewModel.connectFromQrUri(raw) {
+                    scannerOpen = false
+                    currentTab = FultosTab.HOME
+                }
+            },
+            onCancel = { scannerOpen = false },
+        )
+        return
     }
 
     val showBottomNav = !fullscreen || currentTab != FultosTab.HOME || phase == LinkConnectionPhase.DISCONNECTED
@@ -118,10 +159,7 @@ fun FultosApp(viewModel: FultosViewModel) {
                 if (showBottomNav) {
                     SlidingPillBottomNav(
                         selectedTab = currentTab,
-                        onSelectTab = {
-                            if (it != FultosTab.SETTINGS) viewModel.stopMicTest()
-                            currentTab = it
-                        },
+                        onSelectTab = { if (it != FultosTab.SETTINGS) viewModel.stopMicTest(); currentTab = it },
                     )
                 }
             },
@@ -130,60 +168,34 @@ fun FultosApp(viewModel: FultosViewModel) {
             val resolvedPadding = if (showBottomNav) innerPadding else PaddingValues(0.dp)
             when (currentTab) {
                 FultosTab.HOME -> HomeScreen(
-                    phase = phase,
-                    settings = settings,
-                    frame = frame,
-                    latencyMs = latencyMs,
-                    actualFps = actualFps,
-                    agentStatus = agentStatus,
-                    history = history,
-                    plan = plan,
-                    micState = micState,
-                    micLevel = micLevel,
-                    errorBanner = errorBanner,
-                    fullscreen = fullscreen,
-                    contentPadding = resolvedPadding,
+                    phase = phase, settings = settings, frame = frame, latencyMs = latencyMs, actualFps = actualFps,
+                    agentStatus = agentStatus, history = history, plan = plan, micState = micState, micLevel = micLevel,
+                    errorBanner = errorBanner, toastMessage = toastMessage, toastIsError = toastIsError,
+                    fullscreen = fullscreen, contentPadding = resolvedPadding,
                     onConnectSaved = { viewModel.connectSaved() },
-                    onDisconnect = {
-                        fullscreen = false
-                        viewModel.disconnect()
-                    },
+                    onDisconnect = { fullscreen = false; viewModel.disconnect() },
+                    onScanAndConnect = ::openQrScanner,
                     onOpenSettings = { currentTab = FultosTab.SETTINGS },
                     onToggleFullscreen = { fullscreen = !fullscreen },
-                    onMicPressStart = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        withMicPermission("record") { viewModel.startMicRecording() }
-                    },
+                    onDismissToast = { viewModel.dismissToast() },
+                    onMicPressStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); withMicPermission("record") { viewModel.startMicRecording() } },
                     onMicPressEnd = { viewModel.stopMic(cancel = false) },
-                    onMicToggleTap = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        withMicPermission("toggle") { viewModel.toggleMic() }
-                    },
+                    onMicToggleTap = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); withMicPermission("toggle") { viewModel.toggleMic() } },
                     onStopTask = { viewModel.sendStopTask() },
                     onSendTextCommand = { viewModel.sendTextCommand(it) },
                 )
                 FultosTab.SETTINGS -> SettingsScreen(
-                    settings = settings,
-                    phase = phase,
-                    monitors = monitors,
-                    errorBanner = errorBanner,
-                    probeStatus = probeStatus,
-                    isMicTesting = isMicTesting,
-                    micTestLevel = micLevel,
-                    contentPadding = resolvedPadding,
-                    onConnect = { ip, port, key ->
-                        viewModel.connectWith(ip, port, key)
-                        currentTab = FultosTab.HOME
-                    },
+                    settings = settings, phase = phase, monitors = monitors, errorBanner = errorBanner,
+                    probeStatus = probeStatus, isMicTesting = isMicTesting, micTestLevel = micLevel, contentPadding = resolvedPadding,
+                    onConnect = { ip, port, key -> viewModel.connectWith(ip, port, key); currentTab = FultosTab.HOME },
                     onDisconnect = { viewModel.disconnect() },
+                    onScanAndConnect = ::openQrScanner,
                     onTestReachability = { ip, port -> viewModel.testLinkReachability(ip, port) },
                     onScanLan = { onFound -> viewModel.scanLanForPc(onFound) },
                     onForgetKey = { viewModel.forgetSavedKey() },
                     onSaveVoice = { mode, lang -> viewModel.saveVoice(mode, lang) },
                     onSaveScreen = { q, fps, w, mon, bg -> viewModel.saveScreen(q, fps, w, mon, bg) },
-                    onToggleMicTest = {
-                        withMicPermission("test") { viewModel.toggleMicTest() }
-                    },
+                    onToggleMicTest = { withMicPermission("test") { viewModel.toggleMicTest() } },
                 )
             }
         }
